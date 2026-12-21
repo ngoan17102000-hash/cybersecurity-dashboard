@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Signal Desk · Home lab</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#0b1216;color:#edf4f3;font:15px/1.5 system-ui,sans-serif}
+main{max-width:1060px;margin:auto;padding:26px 5% 60px}
+header,nav,.spread,.meta{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+header{border-bottom:1px solid #2b393e;padding-bottom:20px}
+header b{display:flex;gap:10px;font-size:18px}
+svg,a{color:#70e5c2} a{ text-underline-offset:4px }
+small,label,.time,header span{color:#adc1c5;font:12px/1.5 ui-monospace,monospace;letter-spacing:.04em}
+h1{font-size:clamp(30px,5vw,44px);letter-spacing:-.04em;margin:32px 0 16px}
+h2{font-size:17px;margin:0}
+input,select{font:inherit;padding:10px 14px;color:inherit;background:#131f25;border:1px solid #415660;border-radius:8px}
+input{flex:1;min-width:150px} :focus-visible{outline:3px solid #70e5c2}
+section{padding:22px;background:#131f25;border:1px solid #283940;border-radius:14px;margin:18px 0 28px}
+.metrics{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-bottom:22px}
+strong{display:block;font-size:32px;font-weight:550;font-variant-numeric:tabular-nums}
+#high,.high{color:#ff988c}.medium{color:#ffd181}.low{color:#85dfca}
+#bars{display:flex;gap:1%;height:104px;align-items:end;border-bottom:1px solid #435558;background:linear-gradient(transparent 49%,#263940 50%,transparent 51%)}
+#bars i{flex:1;background:#67d9b7;border-radius:4px 4px 0 0}
+#bars i:hover{background:white}
+details{border-bottom:1px solid #283940}
+summary{cursor:pointer;display:grid;grid-template-columns:55px 88px 1fr auto;gap:10px;align-items:center;padding:16px 0}
+summary:hover,summary:hover small{color:#fff;background:#17252c}
+summary small:after{content:"  +";color:#76e9c6}
+details[open] small:after{content:"  −"}
+summary b{font:12px ui-monospace,monospace;text-transform:uppercase}
+p{color:#c4d6d9;margin:0 0 16px}
+@media(max-width:560px){summary{grid-template-columns:48px 1fr auto}summary span:nth-child(3){grid-row:2;grid-column:1/-1}section{padding:14px}nav>*{width:100%}strong{font-size:25px}}
+</style>
+<main>
+<header><b><svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><path d="M1 14H6L10 4L16 24L21 10L24 14H27" fill="none" stroke="currentColor" stroke-width="3"/></svg>Signal Desk</b><span>HOME LAB / SYNTHETIC DATA</span></header>
+<div class="spread"><h1>Security overview</h1><a href="/docs">API docs</a></div>
+<nav aria-label="Event filters">
+<input id="search" type="search" aria-label="Search events or assets" placeholder="Search events or assets" maxlength="60">
+<select id="level" aria-label="Severity"><option value="">All severities</option><option value="high">High</option><option value="medium">Medium</option><option value="low">Low</option></select>
+</nav>
+<section aria-label="Filtered summary">
+<div class="metrics">
+<div><small>Events</small><strong id="total">–</strong></div>
+<div><small>High priority</small><strong id="high">–</strong></div>
+<div><small>Assets</small><strong id="assets">–</strong></div>
+</div>
+<div class="spread"><h2>Hourly activity</h2><small>12 JAN 2026 · UTC</small></div>
+<div id="bars" role="img"></div>
+<div class="meta"><small>00</small><small>06</small><small>12</small><small>18</small><small>23</small></div>
+</section>
+<div class="spread"><h2>Event log</h2><small id="status" role="status"></small></div>
+<div id="list"></div>
+</main>
+<script>
+const byId = id => document.getElementById(id);
+function element(tag, text, cls = '') {
+  const node = document.createElement(tag);
+  node.textContent = text;
+  node.className = cls;
+  return node;
+}
+let request = 0;
+async function refresh() {
+  const token = ++request;
+  const params = new URLSearchParams({q: byId('search').value});
+  if (byId('level').value) params.set('severity', byId('level').value);
+  byId('status').textContent = 'Loading…';
+  try {
+    const response = await fetch('/api/events?' + params);
+    if (!response.ok) throw Error();
+    const {rows, high, assets, hourly} = await response.json();
+    if (token !== request) return;
+    byId('total').textContent = rows.length;
+    byId('high').textContent = high;
+    byId('assets').textContent = assets;
+    const bars = hourly.map((count, hour) => {
+      const bar = element('i', '');
+      bar.title = hour + ':00 UTC · ' + count;
+      bar.style.height = (count ? 90 * count / Math.max(...hourly) : 0) + '%';
+      return bar;
+    });
+    byId('bars').replaceChildren(...bars);
+    byId('bars').setAttribute('aria-label', bars.map(b => b.title).join(', '));
+    byId('list').replaceChildren(...rows.map(row => {
+      const item = element('details', '');
+      const title = element('summary', '');
+      title.append(element('span', row.time, 'time'), element('b', row.severity, row.severity),
+                   element('span', row.title), element('small', row.asset));
+      item.append(title, element('p', 'Next check · ' + row.action));
+      return item;
+    }));
+    byId('status').textContent = rows.length ? rows.length + ' events · newest first' : 'No matches. Clear filters.';
+  } catch {
+    if (token === request) byId('status').textContent = 'Update failed. Reload to retry.';
+  }
+}
+byId('search').oninput = refresh;
+byId('level').onchange = refresh;
+refresh();
+</script>
+</html>
